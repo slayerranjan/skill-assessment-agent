@@ -1,44 +1,38 @@
 import streamlit as st
-import requests
-import os
+from transformers import pipeline
 
-# ---------- Page config ----------
-st.set_page_config(page_title="Skill Assessment Agent", layout="wide")
+# Load models once at startup
+summarizer = pipeline("summarization", model="facebook/bart-large-cnn")
+classifier = pipeline("zero-shot-classification", model="facebook/bart-large-mnli")
 
-# ---------- Greeting ----------
-st.markdown("<h1>AI-Powered Skill Assessment Agent</h1>", unsafe_allow_html=True)
-st.markdown("Hi! Paste your resume and job description below, and I'll help identify skill gaps and generate a personalized learning plan.")
+st.title("AI-Powered Skill Assessment Agent")
+st.write("Paste your resume and job description below, and I'll help identify skill gaps and generate a personalized learning plan.")
 
-# ---------- Input ----------
-resume_text = st.text_area("Paste your Resume", height=200)
-jd_text = st.text_area("Paste the Job Description", height=200)
+resume = st.text_area("Paste your Resume")
+jd = st.text_area("Paste the Job Description")
 
-# ---------- Buttons ----------
+# --- Step 1: Job Matching ---
+def job_matching(resume, jd):
+    result = classifier(resume, candidate_labels=[jd])
+    score = result['scores'][0] * 100
+    return f"Job match confidence: {score:.2f}%"
+
+# --- Step 2: Assessment ---
+def run_assessment(resume, jd):
+    combined_text = resume + " " + jd
+    summary = summarizer(combined_text, max_length=150, min_length=50, do_sample=False)
+    return summary[0]['summary_text']
+
+# --- Step 3: Learning Plan ---
+def generate_learning_plan(resume, jd):
+    plan = summarizer(jd, max_length=120, min_length=40, do_sample=False)
+    return f"Recommended learning focus:\n{plan[0]['summary_text']}"
+
+if st.button("Run Job Matching"):
+    st.write(job_matching(resume, jd))
+
 if st.button("Run Assessment"):
-    if not resume_text.strip() or not jd_text.strip():
-        st.warning("Please paste both Resume and Job Description.")
-    else:
-        # Example Hugging Face API call
-        api_url = "https://api-inference.huggingface.co/models/facebook/bart-large-cnn"
-        headers = {"Authorization": f"Bearer {os.getenv('HF_API_KEY')}"}
-        payload = {"inputs": f"Compare Resume: {resume_text} with JD: {jd_text}. Identify missing and weak skills."}
-
-        response = requests.post(api_url, headers=headers, json=payload)
-        result = response.json()
-
-        st.markdown("### Skill Gap Analysis")
-        st.write(result)
+    st.write(run_assessment(resume, jd))
 
 if st.button("Generate Learning Plan"):
-    if not resume_text.strip() or not jd_text.strip():
-        st.warning("Please paste both Resume and Job Description.")
-    else:
-        api_url = "https://api-inference.huggingface.co/models/facebook/bart-large-cnn"
-        headers = {"Authorization": f"Bearer {os.getenv('HF_API_KEY')}"}
-        payload = {"inputs": f"Based on Resume: {resume_text} and JD: {jd_text}, generate a personalized learning plan with resources and time estimates."}
-
-        response = requests.post(api_url, headers=headers, json=payload)
-        result = response.json()
-
-        st.markdown("### Personalized Learning Plan")
-        st.write(result)
+    st.write(generate_learning_plan(resume, jd))
