@@ -1,0 +1,5 @@
+streamlit
+requests
+transformers==4.35.2
+torch
+sentencepiece
